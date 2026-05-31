@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { GUIDE_MENU } from '../../configs/menu.config';
 import { UiService } from '../../services/ui.service';
 import { ProjectService } from '../../services/project.service';
@@ -7,8 +7,6 @@ import { version } from '../../../../package.json';
 import { TranslateModule } from '@ngx-translate/core';
 import { Router } from '@angular/router';
 import { ElectronService } from '../../services/electron.service';
-import Splide from '@splidejs/splide';
-import { HttpClient } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { OnboardingService } from '../../services/onboarding.service';
 import { GUIDE_ONBOARDING_CONFIG } from '../../configs/onboarding.config';
@@ -20,7 +18,7 @@ import { ThemeService } from '../../services/theme.service';
   templateUrl: './guide.component.html',
   styleUrl: './guide.component.scss'
 })
-export class GuideComponent implements OnInit, AfterViewInit {
+export class GuideComponent implements OnInit {
   version = version;
   guideMenu = GUIDE_MENU;
   showMenu = true;
@@ -33,14 +31,6 @@ export class GuideComponent implements OnInit, AfterViewInit {
     return this.themeService.theme() === 'light' ? 'brands/sensecraft-light.webp' : 'brands/sensecraft.webp';
   }
 
-  getSponsorImg(sponsor: any): string {
-    if (this.themeService.theme() === 'light' && sponsor.imgLight) {
-      return 'sponsor/' + sponsor.imgLight;
-    }
-    return 'sponsor/' + sponsor.img;
-  }
-  showMore = false;
-  sponsors: any[] = [];
   showImgUrl: string | null = null;
   imgLoading = false;
   private imgRetryCount = 0;
@@ -87,7 +77,6 @@ export class GuideComponent implements OnInit, AfterViewInit {
     private projectService: ProjectService,
     private router: Router,
     private electronService: ElectronService,
-    private http: HttpClient,
     private configService: ConfigService,
     private onboardingService: OnboardingService,
     private themeService: ThemeService
@@ -107,7 +96,6 @@ export class GuideComponent implements OnInit, AfterViewInit {
   }
 
   ngOnInit() {
-    this.loadSponsors();
     this.checkFirstLaunch();
   }
 
@@ -129,63 +117,6 @@ export class GuideComponent implements OnInit, AfterViewInit {
   private onOnboardingClosed() {
     this.configService.data.onboardingCompleted = true;
     this.configService.save();
-  }
-
-  ngAfterViewInit() {
-    // 延迟初始化轮播，确保DOM已渲染
-    setTimeout(() => {
-      this.initSplide();
-    }, 100);
-  }
-
-  private loadSponsors() {
-    this.http.get<any[]>('sponsor/sponsor.json').subscribe({
-      next: (data) => {
-        // 对获取到的数据进行随机排序
-        this.sponsors = this.shuffleArray([...data]);
-        // 数据加载完成后重新初始化轮播
-        setTimeout(() => {
-          this.initSplide();
-        }, 100);
-      },
-      error: (error) => {
-        console.error('Failed to load sponsors:', error);
-      }
-    });
-  }
-
-  private shuffleArray(array: any[]): any[] {
-    const shuffled = [...array];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-  }
-
-  private initSplide() {
-    const splideElement = document.querySelector('#sponsor-splide');
-    if (splideElement && this.sponsors.length > 0) {
-      const splide = new Splide('#sponsor-splide', {
-        type: 'loop',
-        autoplay: true,
-        interval: 3000,
-        perPage: 3,
-        perMove: 1,
-        gap: '10px',
-        arrows: false,
-        pagination: false,
-        breakpoints: {
-          400: {
-            perPage: 2,
-          },
-          300: {
-            perPage: 1,
-          }
-        }
-      });
-      splide.mount();
-    }
   }
 
   onMenuClick(e: any) {

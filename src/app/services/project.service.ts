@@ -69,7 +69,7 @@ export class ProjectService {
   projectActivation$ = this.projectActivationSubject.asObservable();
 
   currentPackageData: ProjectPackageData = {
-    name: 'aily blockly',
+    name: 'Atlas pad',
   };
 
   projectRootPath: string;
@@ -141,7 +141,9 @@ export class ProjectService {
           this.message.error(this.translate.instant('PROJECT.CANNOT_OPEN_PROJECT') + error.message);
         }
       });
+    }
 
+    if (window['env']?.get && window['path']?.getUserDocuments) {
       this.projectRootPath = (await window['env'].get("AILY_PROJECT_PATH")).replace('%HOMEPATH%\\Documents\\', window['path'].getUserDocuments() + this.platformService.getPlatformSeparator());
       // if (!this.currentProjectPath) {
       //   this.currentProjectPath = this.projectRootPath;
@@ -395,7 +397,7 @@ export class ProjectService {
     }
     this.currentProjectPath = '';
     this.currentPackageData = {
-      name: 'aily blockly',
+      name: 'Atlas pad',
     };
     this.stateSubject.next('default');
     this.uiService.closeTerminal();

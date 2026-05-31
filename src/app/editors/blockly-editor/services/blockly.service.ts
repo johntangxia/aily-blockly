@@ -1128,8 +1128,26 @@ export class BlocklyService {
 
       let script = document.createElement('script');
       script.type = 'text/javascript';
-      script.src = 'file:///' + filePath;
       script.setAttribute('data-generator-path', filePath); // 标记script来源
+
+      if (!this.electronService.isElectron && (window as any)['webBridge']) {
+        try {
+          script.text = `${this.electronService.readFile(filePath)}\n//# sourceURL=${filePath}`;
+          document.getElementsByTagName('head')[0].appendChild(script);
+
+          const blockTypesAfter = this.getRegisteredGenerators();
+          const newBlockTypes = blockTypesAfter.filter(type => !blockTypesBefore.includes(type));
+          this.loadedGenerators.set(filePath, new Set(newBlockTypes));
+          console.log(`Generator loaded from ${filePath}, registered blocks:`, newBlockTypes);
+          resolve(true);
+        } catch (error) {
+          console.error(`Generator loading failed: ${filePath}`, error);
+          resolve(false);
+        }
+        return;
+      }
+
+      script.src = 'file:///' + filePath;
 
       script.onload = () => {
         // 加载后检测新增的generator函数

@@ -126,16 +126,18 @@ export class MainWindowComponent {
     });
 
     // 语言设置变化后，重新加载项目
-    window['ipcRenderer'].on('setting-changed', async (event, data) => {
-      await this.configService.load();
-      if (data.action == 'language-changed' && this.router.url.includes('/main/blockly-editor')) {
-        console.log('mainwindow setLanguage', data);
-        this.projectService.save();
-        setTimeout(() => {
-          this.projectService.projectOpen();
-        }, 100);
-      }
-    });
+    if (window['ipcRenderer']?.on) {
+      window['ipcRenderer'].on('setting-changed', async (event, data) => {
+        await this.configService.load();
+        if (data.action == 'language-changed' && this.router.url.includes('/main/blockly-editor')) {
+          console.log('mainwindow setLanguage', data);
+          this.projectService.save();
+          setTimeout(() => {
+            this.projectService.projectOpen();
+          }, 100);
+        }
+      });
+    }
   }
 
   ngAfterViewInit(): void {

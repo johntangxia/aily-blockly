@@ -62,8 +62,8 @@ export class UiService {
     (window as any).openAndSendToAilyChat = (text: string, options?: Record<string, any>) => {
       this.openAndSendToChat(text, options);
     };
+    this.isMainWindow = true;
     if (this.electronService.isElectron) {
-      this.isMainWindow = true;
       window['ipcRenderer'].on('window-go-main', (event, toolName) => {
         this.openTool(toolName);
       });

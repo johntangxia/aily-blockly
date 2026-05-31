@@ -139,9 +139,11 @@
   },
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
+    "start": "concurrently \"npm run web-bridge\" \"npm run start:ui\"",
+    "start:ui": "ng serve",
+    "web-bridge": "node ./scripts/web-bridge.js",
     "watch": "ng build --watch --configuration development",
-    "electron": "concurrently \"npm start\" \"wait-on tcp:4200 && electron ./electron/main.js --serve\"",
+    "electron": "concurrently \"npm run web-bridge\" \"npm run start:ui\" \"wait-on tcp:4200 && electron ./electron/main.js --serve\"",
     "build": "ng build --base-href ./ && electron-builder build",
     "build:cn": "node ./scripts/build-electron.js --flavor cn",
     "build:global": "node ./scripts/build-electron.js --flavor global",

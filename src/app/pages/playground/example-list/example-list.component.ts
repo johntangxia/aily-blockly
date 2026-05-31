@@ -280,11 +280,41 @@ export class ExampleListComponent implements OnInit, AfterViewInit, OnDestroy {
     this.getExamples();
   }
 
-  loadExample(index: number) {
+  async loadExample(index: number) {
     // 设置当前加载的示例索引
     this.loadingExampleIndex = index;
 
     const item = this.exampleList[index];
+
+    if (!this.electronService.isElectron) {
+      try {
+        const bridgeReady = await this.electronService.ensureWebBridge();
+        if (!bridgeReady || !window['webBridge']?.importExample) {
+          throw new Error('本地网页桥接服务未启动，请先运行 npm run web-bridge 或 npm start');
+        }
+
+        const result = await window['webBridge'].importExample({
+          archiveUrl: item.archive_url,
+          item: {
+            name: item.name,
+            nickname: item.nickname,
+            description: item.description,
+            doc_url: item.doc_url,
+            tags: item.tags,
+          },
+          params: this.params,
+        });
+
+        await this.projectService.projectOpen(result.projectPath);
+      } catch (error) {
+        console.error('网页端加载示例失败:', error);
+        this.messageService.error('加载示例失败: ' + (error?.message || '未知错误'));
+      } finally {
+        this.loadingExampleIndex = null;
+      }
+      return;
+    }
+
     this.cloudService.getProjectArchive(item.archive_url)
       .pipe(takeUntil(this.destroy$))
       .subscribe({

@@ -23,9 +23,11 @@ export class FooterComponent {
       this.changeState(state);
     });
     // 其他窗口通过electron侧改变主窗口状态
-    window['ipcRenderer'].on('state-update', (event, state: ActionState) => {
-      this.changeState(state);
-    });
+    if (window['ipcRenderer']?.on) {
+      window['ipcRenderer'].on('state-update', (event, state: ActionState) => {
+        this.changeState(state);
+      });
+    }
   }
 
   changeState(e: ActionState) {

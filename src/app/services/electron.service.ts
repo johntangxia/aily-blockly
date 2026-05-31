@@ -6,6 +6,8 @@ import { Injectable } from '@angular/core';
 export class ElectronService {
   isElectron = false;
   electron: any = window['electronAPI'];
+  webBridgeAvailable = false;
+  private readonly webBridgeUrl = 'http://127.0.0.1:4210';
 
   constructor() { }
 
@@ -21,7 +23,219 @@ export class ElectronService {
       }
     } else {
       console.log('Running in browser');
+      await this.ensureWebBridge();
     }
+  }
+
+  async ensureWebBridge(): Promise<boolean> {
+    if (this.isElectron) {
+      return true;
+    }
+
+    if (this.webBridgeAvailable && window['webBridge']) {
+      return true;
+    }
+
+    try {
+      const response = await fetch(`${this.webBridgeUrl}/health`, { cache: 'no-store' });
+      if (!response.ok) {
+        throw new Error(`${response.status} ${response.statusText}`);
+      }
+
+      const info = await response.json();
+      this.installWebBridge(info);
+      this.webBridgeAvailable = true;
+      console.log('[WebBridge] connected', info);
+      return true;
+    } catch (error) {
+      this.webBridgeAvailable = false;
+      console.warn('[WebBridge] unavailable:', error);
+      return false;
+    }
+  }
+
+  private installWebBridge(info: any) {
+    const baseUrl = this.webBridgeUrl;
+
+    const post = async (endpoint: string, body: any = {}) => {
+      const response = await fetch(`${baseUrl}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        throw new Error(result?.error || `${response.status} ${response.statusText}`);
+      }
+      return result;
+    };
+
+    const syncPost = (endpoint: string, body: any = {}) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${baseUrl}${endpoint}`, false);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      xhr.send(JSON.stringify(body));
+      const result = JSON.parse(xhr.responseText || '{}');
+      if (xhr.status < 200 || xhr.status >= 300 || !result.ok) {
+        throw new Error(result?.error || `WebBridge request failed: ${xhr.status}`);
+      }
+      return result;
+    };
+
+    const fsCall = (method: string, args: any[] = []) => syncPost('/api/fs/call', { method, args });
+    const pathCall = (method: string, args: any[] = []) => syncPost('/api/path/call', { method, args }).value;
+
+    const encodeFileData = (data: any) => {
+      if (typeof data === 'string') {
+        return data;
+      }
+
+      if (data instanceof ArrayBuffer) {
+        return { __base64: this.arrayBufferToBase64(data) };
+      }
+
+      if (ArrayBuffer.isView(data)) {
+        return { __base64: this.arrayBufferToBase64(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)) };
+      }
+
+      return String(data ?? '');
+    };
+
+    const decodeBase64ToUint8Array = (base64: string) => {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      return bytes;
+    };
+
+    window['fs'] = {
+      readFileSync: (filePath: string, encoding: any = 'utf8') => {
+        const result = fsCall('readFileSync', [filePath, encoding]);
+        return result.base64 ? decodeBase64ToUint8Array(result.base64) : result.value;
+      },
+      readFileAsBase64: (filePath: string) => fsCall('readFileAsBase64', [filePath]).value,
+      readDirSync: (dirPath: string) => fsCall('readDirSync', [dirPath]).value,
+      readdirSync: (dirPath: string) => fsCall('readdirSync', [dirPath]).value,
+      writeFileSync: (filePath: string, data: any, encoding?: string) => fsCall('writeFileSync', [filePath, encodeFileData(data), encoding]).value,
+      writeBase64File: (filePath: string, base64Data: string) => fsCall('writeBase64File', [filePath, base64Data]).value,
+      mkdirSync: (dirPath: string, options?: any) => fsCall('mkdirSync', [dirPath, options]).value,
+      copySync: (source: string, destination: string) => fsCall('copySync', [source, destination]).value,
+      existsSync: (filePath: string) => fsCall('existsSync', [filePath]).value,
+      exists: async (filePath: string) => fsCall('existsSync', [filePath]).value,
+      statSync: (filePath: string) => fsCall('statSync', [filePath]).value,
+      stat: async (filePath: string) => fsCall('statSync', [filePath]).value,
+      isDirectory: (filePath: string) => fsCall('isDirectory', [filePath]).value,
+      isFile: (filePath: string) => fsCall('isFile', [filePath]).value,
+      unlinkSync: (filePath: string) => fsCall('unlinkSync', [filePath]).value,
+      rmdirSync: (dirPath: string) => fsCall('rmdirSync', [dirPath]).value,
+      rmSync: (filePath: string, options?: any) => fsCall('rmSync', [filePath, options]).value,
+      renameSync: (oldPath: string, newPath: string) => fsCall('renameSync', [oldPath, newPath]).value,
+      linkSync: (existingPath: string, newPath: string) => fsCall('linkSync', [existingPath, newPath]).value,
+      chmodSync: (filePath: string, mode: number) => fsCall('chmodSync', [filePath, mode]).value,
+      appendFileSync: (filePath: string, data: string) => fsCall('appendFileSync', [filePath, data]).value,
+      watch: () => () => undefined,
+      clearCache: () => undefined,
+    };
+
+    window['path'] = {
+      getUserHome: () => pathCall('getUserHome'),
+      getAilyChildPath: () => pathCall('getAilyChildPath'),
+      getAppDataPath: () => pathCall('getAppDataPath'),
+      getAilyBuilderPath: () => pathCall('getAilyBuilderPath'),
+      getAilyBuilderBuildPath: () => pathCall('getAilyBuilderBuildPath'),
+      getUserDocuments: () => pathCall('getUserDocuments'),
+      isExists: (filePath: string) => pathCall('isExists', [filePath]),
+      getElectronPath: () => pathCall('getElectronPath'),
+      isDir: (filePath: string) => pathCall('isDir', [filePath]),
+      join: (...args: string[]) => pathCall('join', args),
+      dirname: (filePath: string) => pathCall('dirname', [filePath]),
+      extname: (filePath: string) => pathCall('extname', [filePath]),
+      normalize: (filePath: string) => pathCall('normalize', [filePath]),
+      resolve: (...args: string[]) => pathCall('resolve', args),
+      relative: (from: string, to: string) => pathCall('relative', [from, to]),
+      basename: (filePath: string, suffix?: string) => pathCall('basename', [filePath, suffix]),
+      isAbsolute: (filePath: string) => pathCall('isAbsolute', [filePath]),
+    };
+
+    window['platform'] = {
+      type: info.platform,
+      pt: info.pathSeparator,
+      isWindows: info.platform === 'win32',
+      isMacOS: info.platform === 'darwin',
+      isLinux: info.platform === 'linux',
+      lang: info.lang || navigator.language || 'zh-CN',
+    };
+
+    window['os'] = {
+      tmpdir: () => info.tmpDir,
+    };
+
+    window['env'] = {
+      get: async (key: string) => (await post('/api/env/get', { key })).value,
+      set: async (data: any) => {
+        if (typeof data === 'object' && data !== null) {
+          const key = Object.keys(data)[0];
+          return (await post('/api/env/set', { key, value: data[key] })).value;
+        }
+        return false;
+      },
+    };
+
+    const cmdListeners = new Map<string, (data: any) => void>();
+    window['cmd'] = {
+      onData: (streamId: string, callback: (data: any) => void) => {
+        cmdListeners.set(streamId, callback);
+        return () => cmdListeners.delete(streamId);
+      },
+      run: async (options: any) => {
+        const result = await post('/api/cmd/run', options);
+        const callback = cmdListeners.get(options.streamId);
+        if (callback) {
+          for (const event of result.events || []) {
+            callback({ ...event, streamId: options.streamId });
+          }
+        }
+        return { success: true, streamId: options.streamId };
+      },
+      kill: async () => ({ success: false }),
+      killByName: async () => ({ success: false }),
+      input: async () => ({ success: false }),
+    };
+
+    (window as any)['electronAPI'] = {
+      ...(window['electronAPI'] || {}),
+      path: window['path'],
+      fs: window['fs'],
+      env: window['env'],
+      cmd: window['cmd'],
+      platform: window['platform'],
+      os: window['os'],
+      log: {
+        error: (message: string, error: any) => console.error(message, error),
+        warn: (message: string) => console.warn(message),
+        info: (message: string) => console.log(message),
+      },
+    };
+
+    window['webBridge'] = {
+      baseUrl,
+      info,
+      importExample: async (payload: any) => {
+        const result = await post('/api/examples/import', payload);
+        return result.data;
+      }
+    };
+  }
+
+  private arrayBufferToBase64(buffer: ArrayBuffer): string {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let index = 0; index < bytes.byteLength; index++) {
+      binary += String.fromCharCode(bytes[index]);
+    }
+    return btoa(binary);
   }
 
   /**

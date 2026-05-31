@@ -103,7 +103,7 @@ export class ConfigService {
   }
 
   async init() {
-    if (!this.electronService.isElectron) {
+    if (!this.electronService.isElectron && !this.electronService.webBridgeAvailable) {
       console.log('[ConfigService] 非Electron环境，跳过数据加载，直接标记就绪');
       // 非 Electron 环境下，跳过 loading 状态（没有数据源）
       this._isDataReady = true;
