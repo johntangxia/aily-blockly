@@ -6,9 +6,8 @@ let _cachedToolWebUrl: string | null = null;
 
 // 从 process.env 读取初始值（如果可用）
 function getInitialServerUrl(): string {
-  return (typeof process !== 'undefined' && window['env'].get("AILY_API_SERVER")) 
-    ? window['env'].get("AILY_API_SERVER")
-    : 'https://api.aily.pro';
+  // 本地开发模式：直接使用本地 Aily 后端
+  return 'http://localhost:8765';
 }
 
 function getInitialToolWebUrl(): string {

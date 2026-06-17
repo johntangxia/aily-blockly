@@ -263,8 +263,13 @@ export class ConfigService {
    * 获取当前区域配置
    */
   getCurrentRegionConfig() {
+    // 浏览器/本地开发模式下 data 为空对象，regions 未定义。
+    // 必须 null-safe，否则 this.data.regions['cn'] 会抛 TypeError，
+    // 导致 apiEndpoint getter 抛异常、start_session 请求无法发出。
+    const regions = this.data?.regions;
+    if (!regions) return undefined;
     const region = this.data.region || 'cn';
-    return this.data.regions && this.data.regions[region] ? this.data.regions[region] : this.data.regions['cn'];
+    return regions[region] || regions['cn'];
   }
 
   private normalizeResourceSourceUrl(url: string): string {
@@ -463,7 +468,11 @@ export class ConfigService {
    * 获取当前区域的API Server URL
    */
   getCurrentApiServer(): string {
-    return this.getCurrentRegionConfig()?.api_server || '';
+    // 本地开发模式：强制使用本地 Aily 后端 (localhost:8765)。
+    // 启用 web-bridge 后 ConfigService 会读到真实的线上区域配置，
+    // 若直接返回 regionConfig.api_server，请求会打到线上服务器并被 401 拒绝
+    // （本地 mock token 在线上无效）。因此本地开发恒定指向本地后端。
+    return 'http://localhost:8765';
   }
 
   /**

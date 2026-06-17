@@ -48,6 +48,22 @@
   }
 }
 
+.live-action-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 16px;
+  font-size: 12px;
+  color: var(--aily-text-muted, #888);
+  flex-shrink: 0;
+  .live-action-spin {
+    color: var(--aily-primary, #1890ff);
+    animation: _live-spin 0.8s linear infinite;
+  }
+  .live-action-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@keyframes _live-spin { to { transform: rotate(360deg); } }
+
 .sender {
   position: relative;
   flex-shrink: 0;

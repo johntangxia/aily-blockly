@@ -54,15 +54,26 @@ export interface ElectronAdapterDeps {
  * 创建基于 Electron window[] API 的 IAilyHostAPI 实现。
  */
 export function createElectronHostAdapter(deps: ElectronAdapterDeps): IAilyHostAPI {
+  // 浏览器/本地开发模式下 WebBridge 未连接，window['fs']/['path']/['env'] 等为 undefined。
+  // 此时直接调用 wPath.getAppDataPath() 会抛 TypeError，导致记忆注入、Skills 扫描、
+  // 硬件索引、聊天历史等环节连环失败，最终阻断 /api/v1/chat 请求。
+  // 用一个「任意属性都返回 no-op 函数」的安全桩兜底，使这些调用优雅降级为 undefined。
+  const safeStub = (real: any): any => {
+    if (real) return real;
+    return new Proxy({}, {
+      get: () => () => undefined,
+    });
+  };
+
   // 缓存 window 引用，避免每次访问都查找
-  const wFs = (window as any)['fs'];
-  const wPath = (window as any)['path'];
+  const wFs = safeStub((window as any)['fs']);
+  const wPath = safeStub((window as any)['path']);
   const wTerminal = (window as any)['terminal'];
   const wCmd = (window as any)['cmd'];
   const wDialog = (window as any)['dialog'];
   const wPlatform = (window as any)['platform'];
   const wOther = (window as any)['other'];
-  const wEnv = (window as any)['env'];
+  const wEnv = safeStub((window as any)['env']);
   const wMcp = (window as any)['mcp'];
   const wOs = (window as any)['os'];
 

@@ -39,7 +39,7 @@ export class LoginComponent implements OnDestroy {
   isWaiting = false;
   
   // 控制组件显隐：未登录时显示，已登录时隐藏
-  showLogin = true;
+  showLogin = false; // 本地开发模式：跳过登录
 
   // 微信扫码登录相关属性
   wechatQrcodeUrl: string | null = null;
@@ -110,7 +110,7 @@ export class LoginComponent implements OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((isLoggedIn) => {
         const wasHidden = !this.showLogin;
-        this.showLogin = !isLoggedIn;
+        this.showLogin = false; // 本地开发模式：始终隐藏登录框
         // 退出登录后组件重新显示时，若当前在微信扫码模式则刷新二维码
         if (this.showLogin && wasHidden && this.mode === 'wechat') {
           this.refreshWeChatQrcode();

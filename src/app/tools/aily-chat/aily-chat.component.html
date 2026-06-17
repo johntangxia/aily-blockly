@@ -80,6 +80,13 @@
     </div>
     <!-- 文件变更面板（sender上方） -->
     <app-aily-edits-viewer></app-aily-edits-viewer>
+    <!-- 实时动作条 -->
+    @if (liveActionText) {
+      <div class="live-action-bar">
+        <i class="fa-light fa-spinner-third live-action-spin"></i>
+        <span class="live-action-text">{{ liveActionText }}</span>
+      </div>
+    }
     <!-- 发送部分 -->
     <div class="sender" nz-resizable [style.height.px]="bottomHeight" [nzMaxHeight]="600" [nzMinHeight]="180"
       (nzResize)="onContentResize($event)">

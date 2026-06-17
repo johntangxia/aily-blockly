@@ -76,6 +76,7 @@ import { ContextBudgetService } from './services/context-budget.service';
 import { SubagentSessionService } from './services/subagent-session.service';
 import { ChatHistoryService } from './services/chat-history.service';
 import { ThemeService } from '../../services/theme.service';
+import { Subscription } from 'rxjs';
 
 // 共享类型从 core/chat-types.ts 导入并重新导出（保持向后兼容）
 import { Tool, ResourceItem, ChatMessage, ToolCallState, ToolCallInfo } from './core/chat-types';
@@ -148,6 +149,10 @@ export class AilyChatComponent implements OnDestroy {
   get contextBudget$() { return this.engine.contextBudget$; }
 
   get contextBudgetSnapshot() { return this.engine.contextBudgetSnapshot; }
+
+  /** 实时动作条文本（空字符串时隐藏） */
+  liveActionText = '';
+  private _liveActionSub?: Subscription;
 
   get debug() { return this.engine.debug; }
 
@@ -250,6 +255,12 @@ export class AilyChatComponent implements OnDestroy {
 
     // 初始化引擎（订阅、路径等）
     this.engine.init(this.chatTextarea);
+
+    // 实时动作条：在 NgZone 内订阅，确保 OnPush 组件能正确触发变更检测
+    this._liveActionSub = this.engine.currentToolAction$.subscribe(action => {
+      this.liveActionText = action.state === 'doing' ? action.text : '';
+      this.cdr.markForCheck();
+    });
   }
 
   // ===== 编辑消息事件处理 =====
@@ -307,6 +318,7 @@ export class AilyChatComponent implements OnDestroy {
   }
 
   ngOnDestroy() {
+    this._liveActionSub?.unsubscribe();
     this.engine.destroy();
   }
 

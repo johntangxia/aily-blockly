@@ -12,7 +12,7 @@
  */
 
 import { Injectable, ElementRef, NgZone } from '@angular/core';
-import { Subscription, skip, distinctUntilChanged, combineLatest } from 'rxjs';
+import { Subscription, skip, distinctUntilChanged, combineLatest, BehaviorSubject } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 import { NzMessageService } from 'ng-zorro-antd/message';
 
@@ -112,6 +112,10 @@ export class ChatEngineService {
   private pendingEditFeedback: string | null = null;
   /** 用于中止当前轮次中工具执行的 AbortController */
   private abortController: AbortController | null = null;
+
+  /** 实时工具执行状态 */
+  private _currentToolAction$ = new BehaviorSubject<{state:'idle'|'doing'; text:string; toolName:string}>({state:'idle', text:'', toolName:''});
+  readonly currentToolAction$ = this._currentToolAction$.asObservable();
 
   setServerSessionInactive() { this.serverSessionActive = false; }
   pendingUserInput = false;
@@ -598,8 +602,16 @@ export class ChatEngineService {
     // 不触发 NgZone CD，x-markdown 渲染在下一帧异步完成。
     // 无需 yield 等待渲染，直接执行工具。
 
+    // 实时动作条：广播工具开始
+    this._currentToolAction$.next({ state: 'doing', text: startText || toolName, toolName });
+
     const _execSpan = ChatPerformanceTracer.begin('tool_execute', toolName);
-    const toolResult = await ToolRegistry.execute(toolName, toolArgs, ctx);
+    let toolResult: any;
+    try {
+      toolResult = await ToolRegistry.execute(toolName, toolArgs, ctx);
+    } finally {
+      this._currentToolAction$.next({ state: 'idle', text: '', toolName: '' });
+    }
     ChatPerformanceTracer.end(_execSpan, 'tool_execute', `${toolName} err=${toolResult?.is_error ?? false}`);
     const resultText = ToolRegistry.getResultText(toolName, toolArgs, toolResult);
     if (toolName === 'create_project' && toolResult?.is_error) {
@@ -967,6 +979,7 @@ Do not create non-existent boards and libraries.
 
   stop(): void {
     this.isCancelled = true;
+    this._currentToolAction$.next({ state: 'idle', text: '', toolName: '' });
     // 中止正在进行的异步工具操作
     if (this.abortController) {
       this.abortController.abort();

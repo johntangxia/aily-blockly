@@ -266,6 +266,11 @@ export class SessionLifecycleHelper {
     this.engine.isSessionStarting = true;
     this.engine.isCancelled = false;
 
+    // 安全网：任何同步异常（MCP/Skills/工具过滤等）都重置 isSessionStarting，
+    // 避免卡死在 true 导致后续所有 startSession() 调用无效
+    const _resetOnSyncErr = <T>(p: Promise<T>): Promise<T> =>
+      p.catch(err => { this.engine.isSessionStarting = false; return Promise.reject(err); });
+
     if (this.engine.useStatelessMode) {
       this.engine.turnManager.clear();
       this.engine.pendingToolResults = [];
@@ -289,14 +294,19 @@ export class SessionLifecycleHelper {
 
     if (!this.engine.mcpInitialized) {
       this.engine.mcpInitialized = true;
-      await this.engine.mcpService.init();
+      try {
+        await this.engine.mcpService.init();
+      } catch (err) {
+        // 浏览器模式下无 WebBridge / ConfigService 数据时 MCP 无法加载，不影响基本对话功能
+        console.warn('[AilyChat] MCP 初始化失败，跳过（基本对话不受影响）:', err);
+      }
       AilyHost.get().config.loadHardwareIndexForAI?.().catch(err => { console.warn('[AilyChat] 加载硬件索引失败:', err); });
     }
 
     this.engine.isCompleted = false;
     // 按 agents 字段过滤：mainAgent 的 startSession 只发送属于 mainAgent 的工具
     // 参考 SubagentSessionService.getToolsForAgent() 的同等逻辑
-    let tools = this.engine.tools.filter(tool =>
+    let tools = (this.engine.tools || []).filter(tool =>
       !tool.agents || tool.agents.includes('mainAgent')
     );
 
@@ -311,7 +321,7 @@ export class SessionLifecycleHelper {
       tools = tools.filter(tool => !disabledToolNames.has(tool.name));
     }
 
-    let mcpTools = this.engine.mcpService.tools.map(tool => {
+    let mcpTools = (this.engine.mcpService.tools || []).map(tool => {
       if (!tool.name.startsWith('mcp_')) { tool.name = 'mcp_' + tool.name; }
       return tool;
     });
@@ -329,8 +339,18 @@ export class SessionLifecycleHelper {
     }
     const selectModel = this.engine.currentModel?.model || null;
 
-    return new Promise<void>((resolve, reject) => {
-      this.engine.chatService.startSession(this.engine.currentMode, tools, maxCount, customllmConfig, selectModel).subscribe({
+    return _resetOnSyncErr(new Promise<void>((resolve, reject) => {
+      // 构建 Observable 时若同步抛异常（如 apiEndpoint getter 失败），
+      // 必须捕获并重置 isSessionStarting，否则会卡死后续所有会话启动。
+      let _obs;
+      try {
+        _obs = this.engine.chatService.startSession(this.engine.currentMode, tools, maxCount, customllmConfig, selectModel);
+      } catch (e) {
+        console.warn('[AilyChat] 构建 start_session 请求失败:', e);
+        this.engine.isSessionStarting = false;
+        reject(e); return;
+      }
+      _obs.subscribe({
         next: (res: any) => {
           if (res.status === 'success') {
             if (res.data != this.engine.sessionId) {
@@ -372,7 +392,7 @@ export class SessionLifecycleHelper {
           reject(err);
         }
       });
-    });
+    }));
   }
 
   private static readonly SESSION_RETRY_MAX = 3;

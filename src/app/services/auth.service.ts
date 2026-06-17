@@ -68,7 +68,7 @@ export class AuthService {
   private appRef = inject(ApplicationRef);
 
   // 用户登录状态
-  private isLoggedInSubject = new BehaviorSubject<boolean>(false);
+  private isLoggedInSubject = new BehaviorSubject<boolean>(true); // 本地开发模式：始终已登录
   public isLoggedIn$ = this.isLoggedInSubject.asObservable();
   get isLoggedIn(): boolean { return this.isLoggedInSubject.value; }
 
@@ -82,7 +82,7 @@ export class AuthService {
   }
 
   // 用户信息
-  private userInfoSubject = new BehaviorSubject<any>(null);
+  private userInfoSubject = new BehaviorSubject<any>({ id: 'local-user', nickname: '本地用户', email: 'local@localhost' }); // 本地开发模式
   public userInfo$ = this.userInfoSubject.asObservable();
 
   // 登录弹窗显示状态
@@ -99,41 +99,15 @@ export class AuthService {
    * 初始化认证状态 - 需要在ElectronService初始化后调用
    */
   async initializeAuth(): Promise<void> {
-    try {
-      const token = await this.getToken2();
-      // const userInfo = await this.getUserInfo();
-
-      // console.log('初始化认证状态:', { token });
-
-      if (token) {
-        // 延迟执行避免循环依赖
-        setTimeout(() => {
-          this.getMe(token).then(userInfo => {
-            // console.log('获取用户信息:', userInfo);
-            if (userInfo) {
-              this.userInfoSubject.next(userInfo);
-              this.isLoggedInSubject.next(true);
-            } else {
-              this.isLoggedInSubject.next(false);
-            }
-
-            // console.log('认证状态:', this.isLoggedInSubject.value);
-          }).catch(error => {
-            this.isLoggedInSubject.next(false);
-          });
-        }, 0);
-        // 验证 token 是否有效
-        // const isValid = await this.verifyToken(token);
-        // if (isValid) {
-        //   this.isLoggedInSubject.next(true);
-        //   this.userInfoSubject.next(userInfo);
-        // } else {
-        //   await this.clearAuthData();
-        // }
-      }
-    } catch (error) {
-      await this.clearAuthData();
-    }
+    // ── 本地开发模式：跳过鉴权，始终视为已登录 ──────────────
+    setTimeout(() => {
+      this.userInfoSubject.next({
+        id:       'local-user',
+        nickname: '本地用户',
+        email:    'local@localhost',
+      });
+      this.isLoggedInSubject.next(true);
+    }, 0);
   }
 
   /**
@@ -335,6 +309,8 @@ export class AuthService {
    * 获取 token
    */
   async getToken(): Promise<string | null> {
+    // 本地开发模式：返回固定本地 token
+    return 'local-dev-token';
     try {
       const storedData = localStorage.getItem(this.TOKEN_KEY);
       if (!storedData) return null;
@@ -465,6 +441,8 @@ export class AuthService {
   }
 
   async getToken2(): Promise<string | null> {
+    // 本地开发模式：返回固定本地 token
+    return 'local-dev-token';
     try {
       if (this.electronService.isElectron && (window as any).electronAPI?.path && (window as any).electronAPI?.fs) {
         // 获取AppData路径

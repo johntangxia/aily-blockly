@@ -19,8 +19,17 @@ function shouldInterceptRequest(url: string): boolean {
 export const authInterceptor: HttpInterceptorFn = (req: HttpRequest<any>, next: HttpHandlerFn): Observable<HttpEvent<any>> => {
   const authService = inject(AuthService);
 
-  // 检查是否需要拦截此请求
-  if (!shouldInterceptRequest(req.url)) {
+  // 检查是否需要拦截此请求。
+  // shouldInterceptRequest 会枚举 API 的所有 getter，某些 getter（依赖 window['env']
+  // 或区域配置）在浏览器/本地开发模式下可能抛异常，这里兜底为直接放行。
+  let _shouldIntercept = false;
+  try {
+    _shouldIntercept = shouldInterceptRequest(req.url);
+  } catch (e) {
+    console.warn('[AuthInterceptor] shouldInterceptRequest 异常，降级为直接放行:', e);
+    return next(req);
+  }
+  if (!_shouldIntercept) {
     return next(req);
   }
 
